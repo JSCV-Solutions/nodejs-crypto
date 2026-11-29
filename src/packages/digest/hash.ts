@@ -2,14 +2,16 @@
  * Digests of data.
  *
  * `hash` and `hashSync` compute a digest under the algorithm named by
- * the caller. This change provides the namespace contract (validation,
- * dispatch, encoding, error codes and async/sync parity); the concrete
- * computation for each `DigestAlgorithm` arrives with `add-sha-2`
- * (SHA-256, SHA-512) and `add-md5` (MD5), which replace the
- * placeholder dispatch cases below.
+ * the caller. Validation, dispatch, encoding, error codes and async/sync
+ * parity are defined by the `digest` contract; SHA-256 and SHA-512 are
+ * implemented here, while MD5 remains a placeholder until `add-md5`.
  */
+import { createHash } from 'node:crypto';
 import { assertSupportedAlgorithm } from '../../shared/algorithms.ts';
-import { assertSupportedEncoding } from '../../shared/encodings.ts';
+import {
+  assertSupportedEncoding,
+  encodeBytes
+} from '../../shared/encodings.ts';
 import { UnsupportedAlgorithmError } from '../../shared/errors.ts';
 import { toBytes } from '../../shared/inputs.ts';
 import type { Encoding } from '../../shared/typings/encodings.js';
@@ -23,7 +25,8 @@ const supportedAlgorithms: readonly DigestAlgorithm[] = [
 ];
 
 /**
- * Computes the digest of `data` under `algorithm`.
+ * Computes the digest of `data` under `algorithm` (SHA-256 and SHA-512
+ * are supported; MD5 throws `UnsupportedAlgorithmError` until `add-md5`).
  *
  * @param algorithm - Digest algorithm identifier.
  * @param data - Data to digest: a UTF-8 string, `Buffer` or `Uint8Array`.
@@ -64,7 +67,9 @@ export async function hash(
 }
 
 /**
- * Computes the digest of `data` under `algorithm`, synchronously.
+ * Computes the digest of `data` under `algorithm`, synchronously
+ * (SHA-256 and SHA-512 are supported; MD5 throws
+ * `UnsupportedAlgorithmError` until `add-md5`).
  *
  * @param algorithm - Digest algorithm identifier.
  * @param data - Data to digest: a UTF-8 string, `Buffer` or `Uint8Array`.
@@ -96,14 +101,20 @@ export function hashSync(
   encoding?: Encoding
 ): Buffer | string {
   assertSupportedAlgorithm(algorithm, supportedAlgorithms);
-  toBytes(data);
+  const bytes: Buffer = toBytes(data);
   if (encoding !== undefined) {
     assertSupportedEncoding(encoding);
   }
   switch (algorithm) {
+    case 'sha-256': {
+      const digest: Buffer = createHash('sha-256').update(bytes).digest();
+      return encoding === undefined ? digest : encodeBytes(digest, encoding);
+    }
+    case 'sha-512': {
+      const digest: Buffer = createHash('sha-512').update(bytes).digest();
+      return encoding === undefined ? digest : encodeBytes(digest, encoding);
+    }
     case 'md5':
-    case 'sha-256':
-    case 'sha-512':
       throw new UnsupportedAlgorithmError(
         'Unsupported algorithm: not yet implemented.'
       );
